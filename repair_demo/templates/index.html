@@ -1,0 +1,338 @@
+{% extends "base.html" %}
+{% block title %}ตรวจสอบสถานะการซ่อมคอมพิวเตอร์{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto">
+    <!-- Hero Search Card -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 mb-6">
+        <div class="text-center mb-6">
+            <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 text-2xl mb-3">
+                <i class="fa-solid fa-screwdriver-wrench"></i>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-bold text-slate-800">ตรวจสอบสถานะงานซ่อม</h1>
+            <p class="text-slate-500 text-sm mt-1">กรอกรหัสติดตามงาน (ตัวเลข) และเลขท้ายเบอร์โทรศัพท์ 4 หลัก หรือสแกน QR Code</p>
+        </div>
+
+        <form method="GET" action="{{ url_for('index') }}" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-6">
+                <label class="block text-xs font-medium text-slate-600 mb-1">รหัสติดตามงาน (ตัวเลข)</label>
+                <input type="text" name="tracking_code" value="{{ tracking_code }}" required
+                       inputmode="numeric" pattern="\d+"
+                       oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                       placeholder="เช่น 004"
+                       class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            </div>
+            <div class="sm:col-span-4">
+                <label class="block text-xs font-medium text-slate-600 mb-1">เลขท้ายเบอร์โทร 4 หลัก</label>
+                <input type="text" name="last4" value="{{ last4 }}" maxlength="4" pattern="\d{4}" required
+                       inputmode="numeric"
+                       oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                       placeholder="เช่น 9999"
+                       class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            </div>
+            <div class="sm:col-span-2 flex items-end">
+                <button type="submit" class="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl transition shadow-sm">
+                    <i class="fa-solid fa-search mr-1"></i> ค้นหา
+                </button>
+            </div>
+        </form>
+
+        <!-- ปุ่มเปิดกล้องสแกน QR Code -->
+        <div class="mt-4 flex flex-col sm:flex-row gap-2 justify-center">
+            <button type="button" onclick="openQrScannerModal()"
+                    class="w-full sm:w-auto px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium rounded-xl transition shadow-sm flex items-center justify-center gap-2">
+                <i class="fa-solid fa-qrcode text-base"></i> สแกน QR Code / อัปโหลดรูป QR
+            </button>
+        </div>
+
+        <!-- Quick Demo Buttons -->
+        <div class="mt-5 pt-4 border-t border-slate-100">
+            <p class="text-xs text-slate-500 mb-2"><i class="fa-solid fa-flask mr-1 text-blue-500"></i> รหัสตัวอย่างสำหรับทดสอบนำเสนอ (คลิกเพื่อค้นหาได้ทันที):</p>
+            <div class="flex flex-wrap gap-2">
+                <a href="{{ url_for('index', tracking_code='004', last4='9999') }}"
+                   class="text-xs px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition">
+                    004 (รอการยืนยันราคา)
+                </a>
+                <a href="{{ url_for('index', tracking_code='005', last4='5678') }}"
+                   class="text-xs px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition">
+                    005 (ซ่อมซ้ำ/รออนุมัติ)
+                </a>
+                <a href="{{ url_for('index', tracking_code='006', last4='8888') }}"
+                   class="text-xs px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
+                    006 (กำลังซ่อม)
+                </a>
+                <a href="{{ url_for('index', tracking_code='007', last4='7777') }}"
+                   class="text-xs px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
+                    007 (ซ่อมเสร็จพร้อมรับ)
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Repair Result -->
+    {% if repair %}
+        {% set progress_steps = ['รับเครื่องแล้ว', 'กำลังตรวจเช็ก', 'รอการยืนยันราคา', 'กำลังซ่อม', 'ซ่อมเสร็จพร้อมรับ', 'ส่งมอบแล้ว'] %}
+        {% set current_idx = progress_steps.index(repair.status) if repair.status in progress_steps else -1 %}
+
+        <!-- ปุ่มดาวน์โหลดรูปใบสรุปสถานะ -->
+        <div class="flex justify-end mb-3 no-print">
+            <button type="button" onclick="downloadStatusCardImage()"
+                    class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium rounded-xl transition shadow-sm flex items-center gap-2">
+                <i class="fa-solid fa-image"></i> ดาวน์โหลดภาพใบสถานะนี้ (PNG)
+            </button>
+        </div>
+
+        <div id="statusCaptureCard" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-6">
+            <!-- Header -->
+            <div class="bg-slate-800 text-white px-6 py-4 flex flex-wrap justify-between items-center gap-2">
+                <div>
+                    <span class="text-xs text-slate-300">รหัสติดตามงาน</span>
+                    <h2 class="text-xl font-bold tracking-wide">{{ repair.tracking_code }}</h2>
+                </div>
+                <span class="px-3 py-1 rounded-full text-sm font-medium
+                    {% if repair.status == 'รอการยืนยันราคา' %} bg-amber-400 text-slate-900
+                    {% elif repair.status in ['ซ่อมเสร็จพร้อมรับ', 'ส่งมอบแล้ว'] %} bg-emerald-500 text-white
+                    {% elif repair.status == 'ยกเลิกการซ่อม' %} bg-red-500 text-white
+                    {% else %} bg-blue-500 text-white {% endif %}">
+                    {{ repair.status }}
+                </span>
+            </div>
+
+            <div class="p-6">
+                <!-- Step Progress Bar -->
+                {% if repair.status != 'ยกเลิกการซ่อม' %}
+                <div class="mb-8 overflow-x-auto pb-2">
+                    <div class="flex items-center justify-between min-w-[540px]">
+                        {% for step in progress_steps %}
+                            {% set idx = loop.index0 %}
+                            <div class="flex-1 flex flex-col items-center relative">
+                                {% if not loop.first %}
+                                    <div class="w-full h-1 absolute top-4 -left-1/2 {% if idx <= current_idx %}bg-blue-600{% else %}bg-slate-200{% endif %}"></div>
+                                {% endif %}
+                                <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold z-10
+                                    {% if idx < current_idx %} bg-blue-600 text-white
+                                    {% elif idx == current_idx %} bg-blue-600 text-white ring-4 ring-blue-100
+                                    {% else %} bg-slate-200 text-slate-500 {% endif %}">
+                                    {% if idx < current_idx %}<i class="fa-solid fa-check"></i>{% else %}{{ loop.index }}{% endif %}
+                                </div>
+                                <span class="text-[11px] mt-2 text-center font-medium {% if idx <= current_idx %}text-blue-700{% else %}text-slate-400{% endif %}">
+                                    {{ step }}
+                                </span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% else %}
+                <div class="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+                    <i class="fa-solid fa-circle-xmark mr-1"></i> งานซ่อมนี้ถูกยกเลิกหรือรอการติดต่อกลับจากทางร้าน
+                </div>
+                {% endif %}
+
+                <!-- Action Box for Waiting Confirmation -->
+                {% if repair.status == 'รอการยืนยันราคา' %}
+                <div class="mb-6 p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 no-print">
+                    <h3 class="font-bold text-amber-900 text-base mb-1">
+                        <i class="fa-solid fa-bell mr-1"></i> รอการยืนยันราคาจากลูกค้า
+                    </h3>
+                    <p class="text-sm text-amber-800 mb-4">
+                        ยอดค่าซ่อมที่เสนอคือ <strong class="text-lg">{{ "{:,.2f}".format(repair.final_price if repair.final_price > 0 else repair.estimated_price) }} บาท</strong>
+                        กรุณากดยืนยันเพื่อดำเนินการซ่อมต่อ หรือแจ้งไม่ซ่อม
+                    </p>
+                    <form id="customerActionForm" method="POST" action="{{ url_for('customer_respond', tracking_code=repair.tracking_code) }}" class="space-y-3">
+                        <input type="hidden" name="last4" value="{{ last4 }}">
+                        <input type="hidden" name="action" id="customerActionInput" value="">
+                        <input type="text" name="customer_note" placeholder="หมายเหตุเพิ่มเติมถึงช่าง (ถ้ามี)..."
+                               class="w-full px-3.5 py-2 rounded-xl border border-amber-300 bg-white text-sm outline-none focus:ring-2 focus:ring-amber-400">
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <button type="button" onclick="confirmCustomerAction('approve')"
+                                    class="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl transition shadow-sm">
+                                <i class="fa-solid fa-circle-check mr-1"></i> ยืนยันซ่อม
+                            </button>
+                            <button type="button" onclick="confirmCustomerAction('cancel')"
+                                    class="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl transition shadow-sm">
+                                <i class="fa-solid fa-circle-xmark mr-1"></i> ไม่ซ่อม / รอติดต่อกลับ
+                            </button>
+                        </div>
+                    </form>
+                </div>
+                {% endif %}
+
+                <!-- Device & Problem Details -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 text-sm">
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                        <h4 class="font-semibold text-slate-700 border-b border-slate-200 pb-1.5">ข้อมูลเครื่อง</h4>
+                        <p><span class="text-slate-500">ลูกค้า:</span> <span class="font-medium">{{ repair.customer_name }}</span></p>
+                        <p><span class="text-slate-500">ประเภท:</span> {{ repair.device_type }}</p>
+                        <p><span class="text-slate-500">รุ่น/ยี่ห้อ:</span> <span class="font-medium">{{ repair.device_brand_model }}</span></p>
+                        <p><span class="text-slate-500">Serial Number:</span> <span class="font-mono text-xs bg-white px-2 py-0.5 rounded border">{{ repair.serial_number }}</span></p>
+                        <p><span class="text-slate-500">อุปกรณ์ที่นำมาด้วย:</span> {{ repair.accessories or '-' }}</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                        <h4 class="font-semibold text-slate-700 border-b border-slate-200 pb-1.5">อาการและผลตรวจเช็ก</h4>
+                        <p><span class="text-slate-500">อาการที่แจ้ง:</span> <span class="font-medium">{{ repair.problem_description }}</span></p>
+                        <p><span class="text-slate-500">ผลตรวจเช็กจากช่าง:</span> {{ repair.diagnosis_result or 'อยู่ระหว่างการตรวจเช็ก' }}</p>
+                        <p><span class="text-slate-500">ราคาค่าซ่อม:</span> {{ "{:,.2f}".format(repair.estimated_price) }} บาท</p>
+                        <p><span class="text-slate-500">ยอดค่าใช้จ่ายจริง:</span>
+                            <span class="font-bold text-blue-600 text-base">{{ "{:,.2f}".format(repair.final_price) }} บาท</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Parts / Items Table -->
+                {% if items %}
+                <div class="mb-6">
+                    <h4 class="font-semibold text-slate-700 mb-2 text-sm">รายการอะไหล่และค่าบริการ</h4>
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 text-slate-600 text-xs">
+                                <tr>
+                                    <th class="px-4 py-2.5">รายการ</th>
+                                    <th class="px-4 py-2.5 text-center">จำนวน</th>
+                                    <th class="px-4 py-2.5 text-right">ราคา/หน่วย</th>
+                                    <th class="px-4 py-2.5 text-right">รวม (บาท)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                {% for item in items %}
+                                <tr>
+                                    <td class="px-4 py-2.5">{{ item.item_name }}</td>
+                                    <td class="px-4 py-2.5 text-center">{{ item.quantity }}</td>
+                                    <td class="px-4 py-2.5 text-right">{{ "{:,.2f}".format(item.price) }}</td>
+                                    <td class="px-4 py-2.5 text-right font-medium">{{ "{:,.2f}".format(item.price * item.quantity) }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="bg-blue-50 font-bold text-blue-800">
+                                <tr>
+                                    <td colspan="3" class="px-4 py-2.5 text-right">ยอดรวมสุทธิ</td>
+                                    <td class="px-4 py-2.5 text-right">{{ "{:,.2f}".format(repair.final_price) }} บาท</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Status Log Timeline -->
+                <div>
+                    <h4 class="font-semibold text-slate-700 mb-3 text-sm">ประวัติการอัปเดตสถานะ</h4>
+                    <div class="space-y-3 border-l-2 border-slate-200 ml-2 pl-4">
+                        {% for log in logs %}
+                        <div class="relative">
+                            <div class="w-3 h-3 rounded-full {% if loop.first %}bg-blue-600 ring-4 ring-blue-100{% else %}bg-slate-300{% endif %} absolute -left-[23px] top-1.5"></div>
+                            <div class="flex flex-wrap justify-between gap-1 text-xs text-slate-500">
+                                <span class="font-semibold text-slate-800 text-sm">{{ log.status }}</span>
+                                <span><i class="fa-regular fa-clock mr-1"></i>{{ log.created_at }}</span>
+                            </div>
+                            <p class="text-sm text-slate-600 mt-0.5">{{ log.note }}</p>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Modal สแกน QR Code -->
+<div id="qrScannerModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-slate-800 text-lg">
+                <i class="fa-solid fa-qrcode text-blue-600 mr-1"></i> สแกน QR Code ติดตามงาน
+            </h3>
+            <button type="button" onclick="closeQrScannerModal()" class="text-slate-400 hover:text-slate-600 text-xl">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <p class="text-xs text-slate-500 mb-3">เลือกใช้กล้องสแกน หรือกดอัปโหลดรูปภาพ QR Code ที่ได้จากทางร้าน</p>
+        <div id="qr-reader" class="w-full rounded-xl overflow-hidden border border-slate-200"></div>
+        <div class="mt-4 text-right">
+            <button type="button" onclick="closeQrScannerModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm rounded-xl">
+                ปิดหน้าต่าง
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- ไลบรารีสำหรับสแกน QR Code -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<!-- ไลบรารีสำหรับแปลงการ์ดเป็นรูปภาพ PNG ดาวน์โหลด -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<script>
+    let html5QrcodeScanner = null;
+
+    function openQrScannerModal() {
+        document.getElementById("qrScannerModal").classList.remove("hidden");
+
+        if (!html5QrcodeScanner) {
+            html5QrcodeScanner = new Html5QrcodeScanner(
+                "qr-reader",
+                { fps: 10, qrbox: { width: 220, height: 220 } },
+                false
+            );
+            html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+        }
+    }
+
+    function closeQrScannerModal() {
+        document.getElementById("qrScannerModal").classList.add("hidden");
+        if (html5QrcodeScanner) {
+            html5QrcodeScanner.clear().catch(err => console.log(err));
+            html5QrcodeScanner = null;
+        }
+    }
+
+    function onScanSuccess(decodedText) {
+        closeQrScannerModal();
+        if (decodedText.includes("tracking_code=") && decodedText.includes("last4=")) {
+            window.location.href = decodedText;
+        } else {
+            Swal.fire({
+                icon: "warning",
+                title: "QR Code ไม่ถูกต้อง",
+                text: "ไม่พบข้อมูลรหัสติดตามงานใน QR Code นี้"
+            });
+        }
+    }
+
+    function onScanFailure(error) {
+        // ข้ามข้อความแจ้งเตือนตอนกำลังโฟกัสกล้อง
+    }
+
+    function downloadStatusCardImage() {
+        const card = document.getElementById("statusCaptureCard");
+        const trackingCode = "{{ repair.tracking_code if repair else 'repair' }}";
+        html2canvas(card, { scale: 2, backgroundColor: "#ffffff" }).then(canvas => {
+            const link = document.createElement("a");
+            link.download = `สถานะงานซ่อม_${trackingCode}.png`;
+            link.href = canvas.toDataURL("image/png");
+            link.click();
+        });
+    }
+
+    function confirmCustomerAction(actionType) {
+        const isApprove = actionType === 'approve';
+        Swal.fire({
+            title: isApprove ? 'ยืนยันการซ่อม?' : 'ยืนยันไม่ซ่อม / รอติดต่อกลับ?',
+            text: isApprove
+                ? 'ช่างจะเริ่มดำเนินการซ่อมตามราคาที่เสนอทันที'
+                : 'ระบบจะบันทึกการยกเลิกและให้ทางร้านติดต่อกลับภายหลัง',
+            icon: isApprove ? 'question' : 'warning',
+            showCancelButton: true,
+            confirmButtonColor: isApprove ? '#059669' : '#dc2626',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: isApprove ? 'ใช่, ยืนยันซ่อม' : 'ใช่, ไม่ซ่อม',
+            cancelButtonText: 'ยกเลิก'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                document.getElementById('customerActionInput').value = actionType;
+                document.getElementById('customerActionForm').submit();
+            }
+        });
+    }
+</script>
+{% endblock %}

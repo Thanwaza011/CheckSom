@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ใบรับซ่อม {{ repair.tracking_code }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>body { font-family: 'Prompt', sans-serif; }</style>
+</head>
+<body class="bg-slate-100 min-h-screen py-6 px-4">
+    <div class="max-w-lg mx-auto">
+        <!-- ปุ่มกลับหน้าติดตาม & ปุ่มกดดาวน์โหลดซ้ำ -->
+        <div class="mb-4 flex justify-between items-center">
+            <a href="{{ url_for('index', tracking_code=repair.tracking_code, last4=repair.customer_phone[-4:]) }}"
+               class="text-sm text-blue-600 hover:underline font-medium">
+                <i class="fa-solid fa-arrow-left mr-1"></i> ไปหน้าติดตามสถานะ
+            </a>
+            <button onclick="downloadTicketImage()"
+                    class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-sm transition">
+                <i class="fa-solid fa-download mr-1"></i> บันทึกเป็นรูปภาพ (PNG)
+            </button>
+        </div>
+
+        <!-- การ์ดใบรับซ่อมที่จะถูกแปลงเป็นไฟล์ภาพ PNG -->
+        <div id="ticketCard" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <div class="flex justify-between items-start border-b border-slate-100 pb-3">
+                <div>
+                    <h1 class="font-bold text-slate-800 text-lg">ใบรับซ่อมคอมพิวเตอร์</h1>
+                    <p class="text-xs text-slate-500">รหัสติดตาม: <span class="font-mono font-bold text-blue-600">{{ repair.tracking_code }}</span></p>
+                </div>
+                <span class="px-3 py-1 rounded-full text-xs font-medium
+                    {% if repair.status == 'รอการยืนยันราคา' %} bg-amber-100 text-amber-800
+                    {% elif repair.status in ['ซ่อมเสร็จพร้อมรับ', 'ส่งมอบแล้ว'] %} bg-emerald-100 text-emerald-800
+                    {% elif repair.status == 'ยกเลิกการซ่อม' %} bg-red-100 text-red-800
+                    {% else %} bg-blue-100 text-blue-800 {% endif %}">
+                    {{ repair.status }}
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-sm">
+                <p><span class="text-slate-500">ลูกค้า:</span> <strong>{{ repair.customer_name }}</strong></p>
+                <p><span class="text-slate-500">เบอร์โทร:</span> {{ repair.customer_phone }}</p>
+                <p><span class="text-slate-500">อุปกรณ์:</span> {{ repair.device_type }} - {{ repair.device_brand_model }}</p>
+                <p><span class="text-slate-500">S/N:</span> <span class="font-mono text-xs">{{ repair.serial_number }}</span></p>
+                <p class="col-span-2"><span class="text-slate-500">อุปกรณ์ที่นำมาด้วย:</span> {{ repair.accessories or '-' }}</p>
+                <p class="col-span-2"><span class="text-slate-500">อาการที่แจ้ง:</span> <strong>{{ repair.problem_description }}</strong></p>
+                <p class="col-span-2"><span class="text-slate-500">ผลตรวจเช็ก:</span> {{ repair.diagnosis_result or '-' }}</p>
+                <p><span class="text-slate-500">ราคาประเมิน:</span> {{ "{:,.2f}".format(repair.estimated_price) }} บาท</p>
+                <p><span class="text-slate-500">ยอดจริง:</span> <strong class="text-blue-600">{{ "{:,.2f}".format(repair.final_price) }} บาท</strong></p>
+            </div>
+
+            <div class="border-t border-slate-100 pt-3">
+                <h2 class="font-semibold text-slate-700 text-xs mb-2">รายการอะไหล่และค่าบริการ</h2>
+                {% if items %}
+                    <ul class="text-xs space-y-1">
+                        {% for item in items %}
+                        <li class="flex justify-between">
+                            <span>{{ item.item_name }} (x{{ item.quantity }})</span>
+                            <span class="font-medium">{{ "{:,.2f}".format(item.price * item.quantity) }} บาท</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-xs text-slate-400">ยังไม่มีรายการอะไหล่/ค่าแรง</p>
+                {% endif %}
+            </div>
+
+            <div class="border-t border-slate-100 pt-3 text-[11px] text-slate-400 text-center">
+                บันทึกใบรับซ่อม ณ วันที่ {{ repair.updated_at }}
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function downloadTicketImage() {
+            const card = document.getElementById("ticketCard");
+            html2canvas(card, { scale: 2, backgroundColor: "#ffffff" }).then(canvas => {
+                const link = document.createElement("a");
+                link.download = "ใบรับซ่อม_{{ repair.tracking_code }}.png";
+                link.href = canvas.toDataURL("image/png");
+                link.click();
+            });
+        }
+
+        // สั่งดาวน์โหลดรูปภาพอัตโนมัติเมื่อเปิดหน้านี้จากการสแกน QR Code
+        window.addEventListener("load", () => {
+            setTimeout(downloadTicketImage, 600);
+        });
+    </script>
+</body>
+</html>

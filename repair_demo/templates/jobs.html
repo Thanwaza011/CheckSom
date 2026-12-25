@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}จัดการรายการงานซ่อม{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap justify-between items-center gap-3 mb-5">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-800">รายการงานซ่อม</h1>
+        <p class="text-sm text-slate-500">แยกหมวดหมู่งานที่กำลังทำ รอส่งมอบ และงานที่ปิดแล้วออกจากกันชัดเจน</p>
+    </div>
+    <a href="{{ url_for('create_job') }}" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-xl transition shadow-sm">
+        <i class="fa-solid fa-plus mr-1"></i> เปิดใบรับซ่อมใหม่
+    </a>
+</div>
+
+<!-- 3 Tabs แยกสถานะชัดเจน -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+    <a href="{{ url_for('jobs', tab='active', q=q) }}"
+       class="p-4 rounded-2xl border transition flex items-center justify-between
+       {% if tab == 'active' %} bg-blue-600 text-white border-blue-600 shadow-sm {% else %} bg-white text-slate-700 border-slate-200 hover:border-blue-300 {% endif %}">
+        <div>
+            <p class="text-xs {% if tab == 'active' %}text-blue-100{% else %}text-slate-400{% endif %}">แท็บที่ 1</p>
+            <p class="font-bold text-sm sm:text-base">1. กำลังดำเนินการ</p>
+        </div>
+        <span class="px-3 py-1 rounded-full text-sm font-bold {% if tab == 'active' %}bg-white/20 text-white{% else %}bg-blue-50 text-blue-600{% endif %}">
+            {{ count_active }}
+        </span>
+    </a>
+
+    <a href="{{ url_for('jobs', tab='ready', q=q) }}"
+       class="p-4 rounded-2xl border transition flex items-center justify-between
+       {% if tab == 'ready' %} bg-emerald-600 text-white border-emerald-600 shadow-sm {% else %} bg-white text-slate-700 border-slate-200 hover:border-emerald-300 {% endif %}">
+        <div>
+            <p class="text-xs {% if tab == 'ready' %}text-emerald-100{% else %}text-slate-400{% endif %}">แท็บที่ 2</p>
+            <p class="font-bold text-sm sm:text-base">2. รอส่งมอบคืนลูกค้า</p>
+        </div>
+        <span class="px-3 py-1 rounded-full text-sm font-bold {% if tab == 'ready' %}bg-white/20 text-white{% else %}bg-emerald-50 text-emerald-600{% endif %}">
+            {{ count_ready }}
+        </span>
+    </a>
+
+    <a href="{{ url_for('jobs', tab='completed', q=q) }}"
+       class="p-4 rounded-2xl border transition flex items-center justify-between
+       {% if tab == 'completed' %} bg-slate-800 text-white border-slate-800 shadow-sm {% else %} bg-white text-slate-700 border-slate-200 hover:border-slate-400 {% endif %}">
+        <div>
+            <p class="text-xs {% if tab == 'completed' %}text-slate-300{% else %}text-slate-400{% endif %}">แท็บที่ 3 (ประวัติ)</p>
+            <p class="font-bold text-sm sm:text-base">3. เสร็จสิ้น / ปิดงานแล้ว</p>
+        </div>
+        <span class="px-3 py-1 rounded-full text-sm font-bold {% if tab == 'completed' %}bg-white/20 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">
+            {{ count_completed }}
+        </span>
+    </a>
+</div>
+
+<!-- Search Form -->
+<div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm mb-5">
+    <form method="GET" action="{{ url_for('jobs') }}" class="flex flex-col sm:flex-row gap-3">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <input type="text" name="q" value="{{ q }}" placeholder="ค้นหาด้วยรหัสใบงาน, ชื่อลูกค้า, เบอร์โทร, รุ่นเครื่อง หรือ S/N..."
+               class="flex-1 px-4 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+        <button type="submit" class="px-6 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium rounded-xl transition">
+            <i class="fa-solid fa-magnifying-glass mr-1"></i> ค้นหา
+        </button>
+        {% if q %}
+            <a href="{{ url_for('jobs', tab=tab) }}" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-medium rounded-xl text-center">
+                ล้างค่า
+            </a>
+        {% endif %}
+    </form>
+</div>
+
+<!-- Table -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                    <th class="px-4 py-3">รหัสใบงาน</th>
+                    <th class="px-4 py-3">ลูกค้า / เบอร์โทร</th>
+                    <th class="px-4 py-3">อุปกรณ์ / S/N</th>
+                    <th class="px-4 py-3">อาการที่แจ้ง</th>
+                    <th class="px-4 py-3 text-right">ยอดสุทธิ (บาท)</th>
+                    <th class="px-4 py-3 text-center">สถานะ</th>
+                    <th class="px-4 py-3 text-right">จัดการ</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for r in repairs %}
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="px-4 py-3 font-mono font-bold text-blue-600 whitespace-nowrap">{{ r.tracking_code }}</td>
+                    <td class="px-4 py-3">
+                        <div class="font-medium text-slate-800">{{ r.customer_name }}</div>
+                        <div class="text-xs text-slate-500">{{ r.customer_phone }}</div>
+                    </td>
+                    <td class="px-4 py-3">
+                        <div class="font-medium text-slate-700">{{ r.device_brand_model }}</div>
+                        <div class="text-xs text-slate-400 font-mono">{{ r.serial_number }}</div>
+                    </td>
+                    <td class="px-4 py-3 text-slate-600 max-w-[180px] truncate">{{ r.problem_description }}</td>
+                    <td class="px-4 py-3 text-right font-semibold text-slate-800">{{ "{:,.2f}".format(r.final_price) }}</td>
+                    <td class="px-4 py-3 text-center whitespace-nowrap">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-medium
+                            {% if r.status == 'รอการยืนยันราคา' %} bg-amber-100 text-amber-800
+                            {% elif r.status == 'ซ่อมเสร็จพร้อมรับ' %} bg-emerald-100 text-emerald-800
+                            {% elif r.status == 'ส่งมอบแล้ว' %} bg-slate-200 text-slate-800
+                            {% elif r.status in ['ไม่สามารถซ่อมได้', 'ยกเลิกการซ่อม'] %} bg-red-100 text-red-800
+                            {% else %} bg-blue-100 text-blue-800 {% endif %}">
+                            {{ r.status }}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                        <a href="{{ url_for('job_detail', repair_id=r.id) }}"
+                           class="inline-block px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-medium transition">
+                            <i class="fa-solid fa-pen-to-square mr-1"></i> ดู/อัปเดต
+                        </a>
+                        {% if tab != 'completed' %}
+                        <button type="button" onclick="openCloseJobModal('{{ r.id }}', '{{ r.tracking_code }}')"
+                                class="inline-block px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-medium transition">
+                            <i class="fa-solid fa-box-archive mr-1"></i> ปิดงานซ่อม
+                        </button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="px-4 py-10 text-center text-slate-400">
+                        {% if tab == 'active' %}ไม่มีงานที่กำลังดำเนินการในขณะนี้
+                        {% elif tab == 'ready' %}ไม่มีงานที่รอส่งมอบคืนลูกค้า
+                        {% else %}ยังไม่มีประวัตินงานที่ปิดแล้ว{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Form ซ่อนสำหรับส่งคำสั่งปิดงานซ่อม -->
+<form id="closeJobForm" method="POST" action="" class="hidden">
+    <input type="hidden" name="close_type" id="closeJobType" value="done">
+    <input type="hidden" name="note" id="closeJobNote" value="">
+    <input type="hidden" name="next_tab" value="completed">
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function openCloseJobModal(repairId, trackingCode) {
+        Swal.fire({
+            title: `ปิดงานซ่อม ${trackingCode}`,
+            html: `
+                <p class="text-sm text-slate-500 mb-3">เลือกผลการปิดงาน (ระบบจะย้ายไปแท็บ <b>3. เสร็จสิ้น</b> อัตโนมัติ)</p>
+                <div class="text-left space-y-2 mb-3">
+                    <label class="flex items-center gap-2 p-3 border rounded-xl cursor-pointer hover:bg-emerald-50">
+                        <input type="radio" name="swal_close_type" value="done" checked class="w-4 h-4 text-emerald-600">
+                        <div>
+                            <div class="font-bold text-emerald-700 text-sm">เสร็จสิ้น (ส่งมอบคืนลูกค้าแล้ว)</div>
+                            <div class="text-xs text-slate-500">ซ่อมสำเร็จและลูกค้ารับเครื่องเรียบร้อย</div>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-2 p-3 border rounded-xl cursor-pointer hover:bg-red-50">
+                        <input type="radio" name="swal_close_type" value="unrepairable" class="w-4 h-4 text-red-600">
+                        <div>
+                            <div class="font-bold text-red-700 text-sm">ไม่สามารถซ่อมได้</div>
+                            <div class="text-xs text-slate-500">ส่งคืนเครื่องให้ลูกค้าเนื่องจากซ่อมไม่ได้</div>
+                        </div>
+                    </label>
+                </div>
+                <input id="swal_close_note" type="text" placeholder="หมายเหตุเพิ่มเติม (ถ้ามี)..."
+                       class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm outline-none">
+            `,
+            showCancelButton: true,
+            confirmButtonColor: '#0f172a',
+            cancelButtonColor: '#94a3b8',
+            confirmButtonText: 'ยืนยันปิดงานซ่อม',
+            cancelButtonText: 'ยกเลิก',
+            preConfirm: () => {
+                const selected = document.querySelector('input[name="swal_close_type"]:checked');
+                const note = document.getElementById('swal_close_note').value.trim();
+                return { closeType: selected ? selected.value : 'done', note: note };
+            }
+        }).then((result) => {
+            if (result.isConfirmed) {
+                const form = document.getElementById('closeJobForm');
+                form.action = `/jobs/${repairId}/close`;
+                document.getElementById('closeJobType').value = result.value.closeType;
+                document.getElementById('closeJobNote').value = result.value.note;
+                form.submit();
+            }
+        });
+    }
+</script>
+{% endblock %}
